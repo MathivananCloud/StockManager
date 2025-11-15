@@ -27,22 +27,16 @@ steps:
       - 'run'
       - 'deploy'
       - 'stock-manager'
-      - '--image'
-      - 'gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
-      - '--region'
-      - 'us-central1'
-      - '--platform'
-      - 'managed'
+      - '--image=gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--platform=managed'
       - '--allow-unauthenticated'
-      - '--set-env-vars'
-      - 'JWT_SECRET=${_JWT_SECRET},CORS_ORIGINS=*'
-      - '--memory'
-      - '512Mi'
-      - '--port'
-      - '8080'
-
-substitutions:
-  _JWT_SECRET: 'mySecretKeyForJWTTokenGenerationAndValidation1234567890'
+      - '--add-cloudsql-instances=prj-stockmanager:us-central1:stock-manager-db'
+      - '--set-secrets=JWT_SECRET=jwt-secret:latest,DB_PASSWORD=db-password:latest'
+      - '--set-env-vars=DATABASE_URL=jdbc:postgresql:///stockdb?cloudSqlInstance=prj-stockmanager:us-central1:stock-manager-db&socketFactory=com.google.cloud.sql.postgres.SocketFactory,DB_USERNAME=postgres,CORS_ORIGINS=https://stock-manager-760577084888.us-central1.run.app'
+      - '--memory=512Mi'
+      - '--port=8080'
+      - '--quiet'
 
 images:
   - 'gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
@@ -50,6 +44,6 @@ images:
 
 options:
   logging: CLOUD_LOGGING_ONLY
-  machineType: 'N1_HIGHCPU_8'
+  machineType: 'E2_HIGHCPU_8'
 
 timeout: '1200s'
