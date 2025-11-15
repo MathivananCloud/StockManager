@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  stock-manager:
+    build: .
+    container_name: stock-manager
+    ports:
+      - "8080:8080"
+    environment:
+      - JWT_SECRET=myLocalSecretKeyForDevelopment123456
+      - CORS_ORIGINS=http://localhost:8080
+      - SPRING_PROFILES_ACTIVE=prod
+    volumes:
+      - stock-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  stock-data:

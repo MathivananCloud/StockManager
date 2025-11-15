@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: stock-manager
+  
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+  
+  sql:
+    init:
+      mode: always
+
+server:
+  error:
+    include-message: always
+
+# Actuator Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

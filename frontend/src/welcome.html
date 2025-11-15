@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome - Stock Manager</title>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h1 style="color: var(--primary-color); margin-bottom: 0.5rem;">Stock Manager</h1>
+                    <h2 id="welcomeMessage" style="font-size: 1.25rem; color: var(--text-secondary); font-weight: 400;"></h2>
+                </div>
+                <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+            </div>
+            
+            <div id="alertContainer"></div>
+            
+            <div style="margin-bottom: 1.5rem;">
+                <h3 style="margin-bottom: 1rem;">Manage Your Stocks</h3>
+                
+                <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
+                    <button id="addRowBtn" class="btn btn-primary">Add Row</button>
+                    <button id="saveBtn" class="btn btn-primary" disabled>Save</button>
+                    <button id="clearAllBtn" class="btn btn-danger">Clear All</button>
+                </div>
+                
+                <div style="overflow-x: auto;">
+                    <table id="stockTable" style="width: 100%; border-collapse: collapse; background: white;">
+                        <thead>
+                            <tr style="background: var(--bg-gray); border-bottom: 2px solid var(--border-color);">
+                                <th style="padding: 0.75rem; text-align: left; font-weight: 600;">Stock Name</th>
+                                <th style="padding: 0.75rem; text-align: left; font-weight: 600;">Quantity</th>
+                                <th style="padding: 0.75rem; text-align: left; font-weight: 600;">Buy Price</th>
+                                <th style="padding: 0.75rem; text-align: left; font-weight: 600;">Total Price</th>
+                                <th style="padding: 0.75rem; text-align: left; font-weight: 600;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockTableBody">
+                            <!-- Rows will be added dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div id="emptyState" style="text-align: center; padding: 3rem 1rem; color: var(--text-secondary); display: none;">
+                    <p style="font-size: 1.125rem; margin-bottom: 0.5rem;">No stocks added yet</p>
+                    <p>Click "Add Row" to start managing your stocks</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

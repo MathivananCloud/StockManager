@@ -1,0 +1,92 @@
+You are a highly skilled full-stack developer and prompt engineer. Build a production-ready, multi-page “Stock Manager” web application using HTML, CSS, and vanilla JavaScript on the frontend (multi-page, not SPA) and Spring Boot 3.2 (Java 17) on the backend. Use npm (Node 24.4.1, npm 11.4.2) with webpack as the frontend bundler/build tool. Use token-based auth (JWT) for authentication. The app must use an in-memory H2 database (for development) with seed data and be deployable to Google Cloud Platform.
+
+High level
+	•	Two frontend pages: login.html and welcome.html (multi-page flow).
+	•	Frontend built with webpack; package.json with start, build, serve scripts.
+	•	Backend: Spring Boot 3.2 (Java 17), H2 in-memory DB, Spring Data JPA.
+	•	Auth: JWT token issued by backend on successful login; client stores token in localStorage and sends Authorization: Bearer <token> on protected requests.
+	•	App must be deployable to GCP (notes in README on build, environment variables, and running on Cloud Run).
+
+Frontend — requirements & behavior
+	1.	Pages
+	•	login.html:
+	•	Form: username and password (both required).
+	•	Client validation:
+	•	username: at least 4 alphabet characters (letters count — digits may be allowed but must include ≥4 letters).
+	•	password: at least 6 alphanumeric characters, must include at least one letter and one digit.
+	•	On submit, send POST /api/auth/login with JSON { "username": "...", "password": "..." }. On success, receive JWT and user info, store token in localStorage, then redirect to welcome.html.
+	•	Show inline validation errors and server auth errors.
+	•	welcome.html:
+	•	On load, read JWT from localStorage, call GET /api/stocks to fetch saved stocks for the user and display them.
+	•	Prominently show Welcome <username>.
+	•	Provide a dynamic table/form to manage stock rows. Columns: Stock Name, Quantity (integer only), Buy Price, Total Price (client calculates quantity * buyPrice live). All columns mandatory for each row.
+	•	Buttons: Add Row, Delete Row (per row), Save, Clear ALL, Log out.
+	•	Save: sends POST /api/stocks with JSON array of stock objects; include Authorization header. Disable Save until all rows pass client validation.
+	•	Clear ALL: clear UI rows (no server action).
+	•	Log out: call POST /api/auth/logout (or simply delete token) and redirect to login.html.
+	•	Allow editing previously saved stocks (CRUD): when viewing fetched stocks, allow editing fields and deleting individual saved stocks. Provide an update endpoint on backend.
+	2.	UX
+	•	Responsive layout for desktop/tablet.
+	•	Disable Save until client-side validations pass.
+	•	Show success/failure messages after Save.
+	3.	Bundling
+	•	Use webpack for bundling assets. Provide webpack.config.js, package.json with scripts:
+	•	npm run start → start webpack dev server
+	•	npm run build → produce production bundle
+	•	npm run serve → simple static server for production build (e.g., serve package)
+	•	Document Node / npm versions (24.4.1 / 11.4.2).
+
+Backend — requirements & behavior
+	1.	Project
+	•	Spring Boot 3.2 (Java 17), Maven or Gradle (include wrapper). Provide README with build/run commands.
+	2.	Database
+	•	H2 in-memory with two tables:
+	•	USERINFO(id PK, username unique, password) 
+	•	STOCK(id PK, user_id FK, stock_name, quantity INT, buy_price DECIMAL, total_price DECIMAL, created_at TIMESTAMP, updated_at TIMESTAMP)
+	•	Provide data.sql or programmatic initialiser to insert seed user.
+	3.	Auth
+	•	POST /api/auth/login:
+	•	Accept JSON { "username", "password" }.
+	•	Validate credentials; on success return { "token": "<JWT>", "username": "...", "userId": ... }.
+	•	JWT must include userId and username, have a reasonable expiry (configurable).
+	•	POST /api/auth/logout:
+	•	(Stateless JWT logout can be a no-op on server or implement token blacklist if desired; include notes in README.)
+	•	Protect GET/POST/PUT/DELETE /api/stocks endpoints using JWT filter; only allow access if JWT valid.
+	4.	Stock endpoints
+	•	GET /api/stocks — returns all stocks for authenticated user.
+	•	POST /api/stocks — accepts array of stock objects to create new stocks.
+	•	Server must recalculate and validate totalPrice == quantity * buyPrice before persisting; reject if mismatch.
+	•	Validate stockName non-empty, quantity positive integer, buyPrice positive decimal.
+	•	PUT /api/stocks/{id} — update a stock (validate same as above and ensure ownership).
+	•	DELETE /api/stocks/{id} — delete a stock (ensure ownership).
+	5.	Security & validation
+	•	Use Spring Data JPA repositories, DTOs, and request validators.
+	•	Enable CORS to allow frontend dev server to call backend if frontend served separately. For production, configure properly.
+	6.	H2 console
+	•	Enable H2 console on a dev-only path; document URL and credentials in README.
+	7.	Configuration
+	•	application.yml or application.properties with configurable JWT secret, token expiry, server port, H2 settings, and CORS origins.
+
+Deployment notes (GCP)
+	•	Provide instructions for containerising backend (Dockerfile) and deploying to Cloud Run (recommended). Include build steps for frontend and serving static files via a small static hosting or the Spring Boot app.
+	•	Document required environment variables for production (JWT secret, DB options from H2 to Cloud SQL).
+	•	Include a sample cloudbuild.yaml or simple step list for building and deploying.
+
+Tests & deliverables
+	•	Deliver a complete repo layout with two top-level projects/folders: /frontend and /backend.
+	•	Include README.md with:
+	•	Setup & run instructions for frontend and backend locally.
+	•	API endpoint docs (paths, request/response examples).
+	•	GCP deployment steps and environment variable notes.
+	•	Include minimal unit/integration tests for backend auth and stock validation (optional but preferred).
+	•	Include webpack config, package.json, and necessary scripts.
+
+
+Non-functional requirements & assumptions
+	•	Use Java 17, Spring Boot 3.2. Use Maven or Gradle (include wrapper).
+	•	Node 24.4.1 and npm 11.4.2 used for frontend.
+	•	JWT tokens stored in localStorage and sent via Authorization header.
+	•	Quantity is integer only.
+	•	Server recalculates and validates totalPrice before save.
+	•	Allow edit/delete of previously saved stocks (CRUD).
+	•	The app will be deployed to GCP — include Dockerfile and deployment notes.
