@@ -1,7 +1,8 @@
 import '../css/common.css';
+import { API_BASE_URL } from './config';
 
 // Configuration
-const API_BASE_URL = window.location.origin + '/api';
+// API configuration is now imported from config.js
 
 // State
 let stocks = [];

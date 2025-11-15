@@ -10,3 +10,9 @@ frontend/dist
 
 # Backend
 backend/target
+
+# Prompts
+prompts/*
+
+# Readme files
+readme/*

@@ -44,9 +44,9 @@ RUN mkdir -p /app/src/main/resources/static && \
 # Expose port
 EXPOSE 8080
 
-# Environment variables (can be overridden)
-ENV JWT_SECRET=${JWT_SECRET:-mySecretKeyForJWTTokenGenerationAndValidation1234567890}
-ENV CORS_ORIGINS=${CORS_ORIGINS:-*}
+# Environment variables - MUST be provided at runtime for production
+# For local testing with docker-compose, see docker-compose.yml
+# Example for GCP Cloud Run: Set JWT_SECRET and CORS_ORIGINS in Secret Manager
 ENV SPRING_PROFILES_ACTIVE=prod
 
 # Health check
