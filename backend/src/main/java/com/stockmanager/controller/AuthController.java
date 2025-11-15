@@ -9,7 +9,6 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -22,9 +21,6 @@ public class AuthController {
     
     @Autowired
     private UserInfoRepository userInfoRepository;
-    
-    @Autowired
-    private PasswordEncoder passwordEncoder;
     
     @Autowired
     private JwtUtil jwtUtil;
