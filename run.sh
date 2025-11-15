@@ -2,11 +2,17 @@
 
 # Stock Manager - Run Both Backend and Frontend
 # This script starts both the backend and frontend in separate processes
+# Usage: ./run.sh [profile]
+#   profile: local (default), prod, or any custom Spring profile
 
 set -e
 
+# Get profile from argument, default to 'local'
+PROFILE=${1:-local}
+
 echo "=================================="
 echo "Stock Manager - Starting Application"
+echo "Profile: $PROFILE"
 echo "=================================="
 echo ""
 
@@ -47,9 +53,10 @@ if [ $? -ne 0 ]; then
 fi
 echo -e "${GREEN}✓ Backend build successful${NC}"
 
-# Start backend
+# Start backend with specified profile
 echo ""
-echo -e "${BLUE}Starting backend...${NC}"
+echo -e "${BLUE}Starting backend with profile: $PROFILE...${NC}"
+export SPRING_PROFILES_ACTIVE=$PROFILE
 ./mvnw spring-boot:run > ../backend.log 2>&1 &
 BACKEND_PID=$!
 cd ..

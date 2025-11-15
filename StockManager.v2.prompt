@@ -1,0 +1,1608 @@
+# Stock Manager - Production-Ready Full-Stack Web Application
+
+## Project Vision
+
+Build an enterprise-grade Stock Manager web application demonstrating modern software engineering practices, complete CI/CD pipeline, cloud-native deployment, and comprehensive documentation. The application should serve as a reference implementation for production-ready full-stack development.
+
+---
+
+## Technology Stack Requirements
+
+### Backend Stack
+- **Framework:** Spring Boot 3.2.11
+- **Language:** Java 17 (JDK 17)
+- **Build Tool:** Maven 3.9+ with wrapper scripts
+- **Database:** 
+  - Development: H2 file-based database with AUTO_SERVER mode
+  - Production: PostgreSQL 15 on Google Cloud SQL
+- **ORM:** Spring Data JPA with Hibernate 6.x
+- **Authentication:** JWT (JSON Web Tokens) using JJWT 0.12.5
+- **Security:** Spring Security 6.x with BCrypt password encoding
+- **Cloud Integration:** Google Cloud SQL Socket Factory for Cloud SQL connections
+- **API Design:** RESTful with DTOs, Bean Validation, proper HTTP status codes
+- **Monitoring:** Spring Boot Actuator for health checks and metrics
+
+### Frontend Stack
+- **Architecture:** Multi-page application (NOT single-page)
+- **Technology:** Vanilla JavaScript ES6+, HTML5, CSS3 (no frameworks)
+- **Build Tool:** Webpack 5.97.1 with Babel transpilation
+- **Package Manager:** npm 11.4.2+
+- **Runtime:** Node.js 24.4.1
+- **Design:** Responsive (desktop, tablet, mobile-friendly)
+- **State Management:** localStorage for JWT token
+- **API Communication:** Fetch API with dynamic origin detection
+
+### DevOps & Infrastructure
+- **Containerization:** Docker with multi-stage builds (frontend + backend + runtime)
+- **Orchestration:** Docker Compose for local development
+- **CI/CD:** Google Cloud Build with automatic GitHub integration
+- **Deployment:** Google Cloud Run (serverless containers with auto-scaling)
+- **Database:** Google Cloud SQL PostgreSQL (managed database service)
+- **Secrets:** Google Secret Manager (JWT secret, database credentials)
+- **Monitoring:** Cloud Logging, Cloud Monitoring, health checks
+
+---
+
+## Application Architecture
+
+### User Authentication & Authorization
+
+#### User Entity
+```
+UserInfo:
+- id: Long (primary key, auto-generated)
+- username: String (unique, indexed)
+- password: String (BCrypt hashed, never plain text)
+- createdAt: LocalDateTime (timestamp, auto-generated)
+```
+
+#### Seed Data
+- Default user: Username `Testuser`, Password `Testuser123`
+- Created automatically on application startup via DataInitializer
+- BCrypt encoded password stored in database
+
+#### Client-Side Validation
+- **Username Rules:**
+  - Minimum 4 alphabetic characters required
+  - Digits allowed but don't count toward the 4-letter requirement
+  - Example: "user1" is invalid (3 letters), "user12" is valid (4 letters)
+  - Real-time validation with inline error messages
+  
+- **Password Rules:**
+  - Minimum 6 alphanumeric characters
+  - Must contain at least one letter (a-zA-Z)
+  - Must contain at least one digit (0-9)
+  - Example: "abc123" is valid, "abcdef" is invalid (no digit)
+  - Real-time validation with visual feedback
+
+#### Server-Side Security
+- BCrypt password hashing with default strength
+- Username uniqueness validation
+- Invalid credentials return 401 Unauthorized
+- Missing fields return 400 Bad Request with error messages
+
+#### JWT Token Implementation
+- **Algorithm:** HS384 (HMAC with SHA-384)
+- **Expiration:** 24 hours (86400000 milliseconds, configurable)
+- **Claims:**
+  - `sub`: username
+  - `userId`: user ID (custom claim)
+  - `iat`: issued at timestamp
+  - `exp`: expiration timestamp
+- **Storage:** Client-side localStorage
+- **Transmission:** HTTP header `Authorization: Bearer <token>`
+- **Secret Key:** 
+  - Development: Default value in application-local.yml
+  - Production: Environment variable from Secret Manager (required)
+
+#### Authentication Endpoints
+
+**Login:**
+```http
+POST /api/auth/login
+Content-Type: application/json
+
+Request Body:
+{
+  "username": "Testuser",
+  "password": "Testuser123"
+}
+
+Success Response (200 OK):
+{
+  "token": "eyJhbGciOiJIUzM4NCIs...",
+  "username": "Testuser",
+  "userId": 1
+}
+
+Error Response (401 Unauthorized):
+{
+  "error": "Invalid username or password"
+}
+
+Error Response (400 Bad Request):
+{
+  "error": "Username and password are required"
+}
+```
+
+**Logout:**
+```http
+POST /api/auth/logout
+Authorization: Bearer <token>
+
+Response (200 OK):
+{
+  "message": "Logout successful"
+}
+
+Note: Primary logout logic is client-side (clear localStorage)
+Server endpoint is optional for token blacklist implementation
+```
+
+---
+
+### Stock Management
+
+#### Stock Entity
+```
+Stock:
+- id: Long (primary key, auto-generated)
+- userId: Long (foreign key to UserInfo, indexed)
+- stockName: String (required, non-empty, max 100 chars)
+- quantity: Integer (required, positive, min 1)
+- buyPrice: BigDecimal (required, positive, min 0.01, 2 decimal places)
+- totalPrice: BigDecimal (calculated field, 2 decimal places)
+- createdAt: LocalDateTime (auto-generated)
+- updatedAt: LocalDateTime (auto-updated on modification)
+```
+
+#### Business Rules
+1. **Server-Side Calculation:**
+   - Always recalculate `totalPrice = quantity × buyPrice`
+   - Use BigDecimal for precise monetary calculations
+   - Round to 2 decimal places
+
+2. **Validation:**
+   - Client sends totalPrice, server verifies it matches calculation
+   - Reject request with 400 Bad Request if mismatch detected
+   - Example: quantity=10, buyPrice=150.00, totalPrice must be 1500.00
+
+3. **Ownership:**
+   - Users can only access their own stocks
+   - Verify `stock.userId == JWT.userId` on all operations
+   - Return 404 Not Found for stocks owned by other users (security through obscurity)
+
+4. **Data Integrity:**
+   - Quantity must be integer only (no decimals)
+   - Buy price allows decimals (2 places)
+   - Stock name cannot be empty or whitespace only
+
+#### Stock API Endpoints
+
+**Get All Stocks:**
+```http
+GET /api/stocks
+Authorization: Bearer <token>
+
+Success Response (200 OK):
+[
+  {
+    "id": 1,
+    "stockName": "AAPL",
+    "quantity": 10,
+    "buyPrice": 150.00,
+    "totalPrice": 1500.00,
+    "createdAt": "2025-11-15T10:30:00",
+    "updatedAt": "2025-11-15T10:30:00"
+  },
+  {
+    "id": 2,
+    "stockName": "GOOGL",
+    "quantity": 5,
+    "buyPrice": 2800.00,
+    "totalPrice": 14000.00,
+    "createdAt": "2025-11-15T11:00:00",
+    "updatedAt": "2025-11-15T11:00:00"
+  }
+]
+
+Empty Response (200 OK):
+[]
+```
+
+**Create Stocks (Batch):**
+```http
+POST /api/stocks
+Authorization: Bearer <token>
+Content-Type: application/json
+
+Request Body (array of stocks):
+[
+  {
+    "stockName": "AAPL",
+    "quantity": 10,
+    "buyPrice": 150.00,
+    "totalPrice": 1500.00
+  },
+  {
+    "stockName": "GOOGL",
+    "quantity": 5,
+    "buyPrice": 2800.00,
+    "totalPrice": 14000.00
+  }
+]
+
+Success Response (201 Created):
+[
+  {
+    "id": 1,
+    "stockName": "AAPL",
+    "quantity": 10,
+    "buyPrice": 150.00,
+    "totalPrice": 1500.00,
+    "createdAt": "2025-11-15T10:30:00",
+    "updatedAt": "2025-11-15T10:30:00"
+  },
+  {
+    "id": 2,
+    "stockName": "GOOGL",
+    "quantity": 5,
+    "buyPrice": 2800.00,
+    "totalPrice": 14000.00,
+    "createdAt": "2025-11-15T10:30:00",
+    "updatedAt": "2025-11-15T10:30:00"
+  }
+]
+
+Error Response (400 Bad Request):
+{
+  "error": "Total price mismatch for AAPL. Expected: 1500.00, Provided: 1400.00"
+}
+
+Error Response (400 Bad Request):
+{
+  "error": "Stock name cannot be empty"
+}
+```
+
+**Update Stock:**
+```http
+PUT /api/stocks/{id}
+Authorization: Bearer <token>
+Content-Type: application/json
+
+Request Body:
+{
+  "stockName": "AAPL",
+  "quantity": 15,
+  "buyPrice": 145.00,
+  "totalPrice": 2175.00
+}
+
+Success Response (200 OK):
+{
+  "id": 1,
+  "stockName": "AAPL",
+  "quantity": 15,
+  "buyPrice": 145.00,
+  "totalPrice": 2175.00,
+  "createdAt": "2025-11-15T10:30:00",
+  "updatedAt": "2025-11-15T12:00:00"
+}
+
+Error Response (404 Not Found):
+{
+  "error": "Stock not found"
+}
+
+Error Response (400 Bad Request):
+{
+  "error": "Quantity must be a positive integer"
+}
+```
+
+**Delete Stock:**
+```http
+DELETE /api/stocks/{id}
+Authorization: Bearer <token>
+
+Success Response (204 No Content)
+
+Error Response (404 Not Found):
+{
+  "error": "Stock not found or unauthorized"
+}
+```
+
+---
+
+### Frontend Pages
+
+#### Page 1: login.html
+
+**URL:** `/login.html` (also accessible at `/` with redirect)
+
+**Layout:**
+```
+┌─────────────────────────────────────┐
+│                                     │
+│        Stock Manager Login          │
+│                                     │
+│  ┌─────────────────────────────┐   │
+│  │ Username                     │   │
+│  │ [________________]           │   │
+│  │ ⚠ Error message here         │   │
+│  │                              │   │
+│  │ Password                     │   │
+│  │ [________________]           │   │
+│  │ ⚠ Error message here         │   │
+│  │                              │   │
+│  │      [Login Button]          │   │
+│  │                              │   │
+│  │ ⚠ Server error message       │   │
+│  └─────────────────────────────┘   │
+│                                     │
+└─────────────────────────────────────┘
+```
+
+**Features:**
+1. **Form Fields:**
+   - Username input: type="text", autocomplete enabled
+   - Password input: type="password", autocomplete enabled
+   - Both fields required
+
+2. **Real-Time Validation:**
+   - Validate on blur (when user leaves field)
+   - Validate on submit
+   - Show/hide error messages inline (below each field)
+   - Count only alphabetic characters for username
+   - Check password for letter + digit requirement
+
+3. **Login Button:**
+   - Disabled until both fields pass validation
+   - Visual feedback on click (loading state)
+   - Prevent double-click submission
+
+4. **Error Handling:**
+   - Display client-side validation errors inline
+   - Display server error messages (e.g., "Invalid credentials") prominently
+   - Clear server errors when user starts typing
+
+5. **Success Flow:**
+   - On successful login:
+     - Store JWT token in `localStorage.setItem('token', response.token)`
+     - Store username in `localStorage.setItem('username', response.username)`
+     - Store userId in `localStorage.setItem('userId', response.userId)`
+     - Redirect to `/welcome.html`
+
+6. **Validation Examples:**
+```javascript
+// Username validation
+function validateUsername(username) {
+  const errors = [];
+  const letterCount = (username.match(/[a-zA-Z]/g) || []).length;
+  if (letterCount < 4) {
+    errors.push('Username must contain at least 4 letters');
+  }
+  return errors;
+}
+
+// Password validation
+function validatePassword(password) {
+  const errors = [];
+  if (password.length < 6) {
+    errors.push('Password must be at least 6 characters');
+  }
+  if (!/[a-zA-Z]/.test(password)) {
+    errors.push('Password must contain at least one letter');
+  }
+  if (!/\d/.test(password)) {
+    errors.push('Password must contain at least one digit');
+  }
+  return errors;
+}
+```
+
+---
+
+#### Page 2: welcome.html
+
+**URL:** `/welcome.html` (protected route, requires JWT)
+
+**Layout:**
+```
+┌─────────────────────────────────────────────────────────────┐
+│  Welcome, Testuser                           [Logout]       │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  Stock Management                                           │
+│                                                             │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │ Stock Name │ Quantity │ Buy Price │ Total Price │ ... │ │
+│  ├───────────────────────────────────────────────────────┤ │
+│  │ AAPL       │ 10       │ $150.00   │ $1,500.00   │[E][D]│ │
+│  │ GOOGL      │ 5        │ $2,800.00 │ $14,000.00  │[E][D]│ │
+│  └───────────────────────────────────────────────────────┘ │
+│                                                             │
+│  Add New Stock:                                             │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │ Stock Name: [_______] Qty: [___] Price: [_____]      │ │
+│  │             Total: $0.00 (auto-calculated)            │ │
+│  │             [Add Row] [Delete Row]                    │ │
+│  └───────────────────────────────────────────────────────┘ │
+│                                                             │
+│  [Save All] [Clear Form]                                    │
+│                                                             │
+│  ✓ Success message / ⚠ Error message                        │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Features:**
+
+1. **Header Section:**
+   - Display "Welcome, {username}" using stored username
+   - Logout button in top-right corner
+   - Logout action: clear localStorage, redirect to `/login.html`
+
+2. **Stock Table (Existing Stocks):**
+   - Load on page load via `GET /api/stocks`
+   - Columns: Stock Name, Quantity, Buy Price, Total Price, Actions
+   - Actions: Edit button [E], Delete button [D]
+   - Empty state: Show "No stocks found. Add your first stock below." message
+   - Sort by createdAt descending (newest first)
+
+3. **Add/Edit Stock Form:**
+   - **Stock Name:** Text input, required, max 100 characters
+   - **Quantity:** Number input, integer only, min 1, no decimals
+   - **Buy Price:** Number input, decimal allowed, min 0.01, step 0.01
+   - **Total Price:** Read-only display, auto-calculated on quantity/price change
+   - **Add Row Button:** Adds another stock entry row (support multiple stocks)
+   - **Delete Row Button:** Removes the current row (if multiple rows exist)
+
+4. **Auto-Calculation:**
+```javascript
+function calculateTotal(quantity, buyPrice) {
+  const total = parseFloat(quantity || 0) * parseFloat(buyPrice || 0);
+  return total.toFixed(2); // Always 2 decimal places
+}
+
+// Update total price on quantity or price change
+quantityInput.addEventListener('input', () => {
+  const total = calculateTotal(quantityInput.value, buyPriceInput.value);
+  totalPriceDisplay.textContent = `$${total}`;
+});
+
+buyPriceInput.addEventListener('input', () => {
+  const total = calculateTotal(quantityInput.value, buyPriceInput.value);
+  totalPriceDisplay.textContent = `$${total}`;
+});
+```
+
+5. **Validation:**
+   - Stock Name: Cannot be empty or whitespace
+   - Quantity: Must be positive integer (use `parseInt()`, reject decimals)
+   - Buy Price: Must be positive decimal (use `parseFloat()`)
+   - Total Price: Must match calculation (server validates)
+   - Save button disabled until all rows pass validation
+   - Show inline error messages for each field
+
+6. **CRUD Operations:**
+
+**Create:**
+- User fills one or more stock rows
+- Clicks "Save All" button
+- Client validates all rows
+- POST request to `/api/stocks` with array of stocks
+- On success: Clear form, refresh table, show success message
+- On error: Display error message, keep form data
+
+**Read:**
+- Auto-load on page mount
+- GET request to `/api/stocks`
+- Display in table sorted by date
+
+**Update:**
+- Click Edit button on a stock row
+- Populate form with stock data
+- User modifies values
+- Click "Save" button (changes to "Update" when editing)
+- PUT request to `/api/stocks/{id}`
+- On success: Refresh table, clear form, show success message
+
+**Delete:**
+- Click Delete button on a stock row
+- Show confirmation dialog: "Are you sure you want to delete {stockName}?"
+- On confirm: DELETE request to `/api/stocks/{id}`
+- On success: Remove from table, show success message
+- On error: Show error message
+
+7. **Button States:**
+- **Save All:** Disabled until at least one valid stock row
+- **Clear Form:** Always enabled, clears all input rows (no server action)
+- **Add Row:** Always enabled, adds empty stock row
+- **Delete Row:** Enabled only if more than one row exists
+
+8. **Error Handling:**
+- **401 Unauthorized:** Clear localStorage, redirect to login
+- **400 Bad Request:** Display validation error message
+- **Network Error:** Display "Unable to connect to server. Please try again."
+- **Unknown Error:** Display "An unexpected error occurred."
+
+9. **Success Messages:**
+- "Stock(s) saved successfully!"
+- "Stock updated successfully!"
+- "Stock deleted successfully!"
+- Auto-hide after 5 seconds
+
+---
+
+### Backend Architecture
+
+#### Package Structure
+```
+com.stockmanager
+├── StockManagerApplication.java          # Main Spring Boot application
+├── config/
+│   ├── SecurityConfig.java               # Spring Security configuration
+│   └── DataInitializer.java              # Seed data initialization
+├── controller/
+│   ├── AuthController.java               # Authentication endpoints
+│   ├── StockController.java              # Stock CRUD endpoints
+│   └── WebController.java                # Static page routing
+├── dto/
+│   ├── LoginRequest.java                 # Login request DTO
+│   ├── LoginResponse.java                # Login response DTO
+│   ├── StockRequest.java                 # Stock create/update DTO
+│   └── StockResponse.java                # Stock response DTO
+├── entity/
+│   ├── UserInfo.java                     # User entity (JPA)
+│   └── Stock.java                        # Stock entity (JPA)
+├── repository/
+│   ├── UserInfoRepository.java           # User data access
+│   └── StockRepository.java              # Stock data access
+├── security/
+│   ├── JwtUtil.java                      # JWT generation and validation
+│   └── JwtAuthenticationFilter.java      # JWT filter for requests
+└── service/
+    ├── UserDetailsServiceImpl.java       # Spring Security integration
+    └── StockService.java                 # Stock business logic
+```
+
+#### Key Components
+
+**1. SecurityConfig.java**
+```java
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+    
+    // Password encoder (BCrypt)
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+    
+    // HTTP Security configuration
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+            .csrf(csrf -> csrf.disable())  // Stateless API
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers("/login.html", "/js/**", "/css/**").permitAll()
+                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/h2-console/**").permitAll()  // Local only
+                .anyRequest().authenticated()
+            )
+            .sessionManagement(session -> 
+                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(jwtAuthenticationFilter(), 
+                UsernamePasswordAuthenticationFilter.class);
+        
+        return http.build();
+    }
+    
+    // CORS configuration
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of(corsOrigins.split(",")));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("*"));
+        config.setAllowCredentials(true);
+        
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
+    }
+}
+```
+
+**2. JwtUtil.java**
+```java
+@Component
+public class JwtUtil {
+    
+    @Value("${jwt.secret}")
+    private String secret;
+    
+    @Value("${jwt.expiration}")
+    private long expiration;
+    
+    // Generate JWT token
+    public String generateToken(UserInfo user) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + expiration);
+        
+        return Jwts.builder()
+            .setSubject(user.getUsername())
+            .claim("userId", user.getId())
+            .setIssuedAt(now)
+            .setExpiration(expiryDate)
+            .signWith(SignatureAlgorithm.HS384, secret)
+            .compact();
+    }
+    
+    // Validate token
+    public boolean validateToken(String token) {
+        try {
+            Jwts.parser().setSigningKey(secret).parseClaimsJws(token);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    
+    // Extract username from token
+    public String getUsernameFromToken(String token) {
+        Claims claims = Jwts.parser()
+            .setSigningKey(secret)
+            .parseClaimsJws(token)
+            .getBody();
+        return claims.getSubject();
+    }
+    
+    // Extract userId from token
+    public Long getUserIdFromToken(String token) {
+        Claims claims = Jwts.parser()
+            .setSigningKey(secret)
+            .parseClaimsJws(token)
+            .getBody();
+        return claims.get("userId", Long.class);
+    }
+}
+```
+
+**3. StockService.java**
+```java
+@Service
+public class StockService {
+    
+    // Validate and save stocks
+    public List<Stock> createStocks(List<StockRequest> requests, Long userId) {
+        List<Stock> stocks = new ArrayList<>();
+        
+        for (StockRequest request : requests) {
+            // Validate total price
+            BigDecimal calculatedTotal = request.getBuyPrice()
+                .multiply(BigDecimal.valueOf(request.getQuantity()))
+                .setScale(2, RoundingMode.HALF_UP);
+            
+            if (!calculatedTotal.equals(request.getTotalPrice())) {
+                throw new ValidationException(
+                    "Total price mismatch for " + request.getStockName() +
+                    ". Expected: " + calculatedTotal + 
+                    ", Provided: " + request.getTotalPrice()
+                );
+            }
+            
+            Stock stock = new Stock();
+            stock.setUserId(userId);
+            stock.setStockName(request.getStockName());
+            stock.setQuantity(request.getQuantity());
+            stock.setBuyPrice(request.getBuyPrice());
+            stock.setTotalPrice(calculatedTotal);  // Use calculated value
+            
+            stocks.add(stockRepository.save(stock));
+        }
+        
+        return stocks;
+    }
+    
+    // Update stock with validation
+    public Stock updateStock(Long id, StockRequest request, Long userId) {
+        Stock stock = stockRepository.findByIdAndUserId(id, userId)
+            .orElseThrow(() -> new NotFoundException("Stock not found"));
+        
+        // Validate total price
+        BigDecimal calculatedTotal = request.getBuyPrice()
+            .multiply(BigDecimal.valueOf(request.getQuantity()))
+            .setScale(2, RoundingMode.HALF_UP);
+        
+        if (!calculatedTotal.equals(request.getTotalPrice())) {
+            throw new ValidationException("Total price mismatch");
+        }
+        
+        stock.setStockName(request.getStockName());
+        stock.setQuantity(request.getQuantity());
+        stock.setBuyPrice(request.getBuyPrice());
+        stock.setTotalPrice(calculatedTotal);
+        
+        return stockRepository.save(stock);
+    }
+}
+```
+
+---
+
+### Configuration Profiles
+
+#### application.yml (Base Configuration)
+```yaml
+spring:
+  application:
+    name: stock-manager
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jpa:
+    hibernate:
+      ddl-auto: update  # Auto-create/update schema
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: always
+
+# JWT Configuration (with defaults)
+jwt:
+  secret: ${JWT_SECRET:default-local-secret-key-change-in-production-min-256-bits}
+  expiration: ${JWT_EXPIRATION:86400000}  # 24 hours
+
+# CORS Configuration (base settings)
+cors:
+  allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+  allowed-headers: "*"
+  allow-credentials: true
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+```
+
+#### application-local.yml (Local Development)
+```yaml
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/stockdb;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: false
+  
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+# CORS - Allow local development ports
+cors:
+  allowed-origins: http://localhost:8080,http://localhost:8081,http://localhost:9000,http://localhost:3000
+
+# Logging
+logging:
+  level:
+    org.springframework.security: DEBUG
+    com.stockmanager: DEBUG
+```
+
+#### application-prod.yml (Production)
+```yaml
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql:///stockdb?cloudSqlInstance=PROJECT:REGION:INSTANCE&socketFactory=com.google.cloud.sql.postgres.SocketFactory}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+  
+  h2:
+    console:
+      enabled: false  # Security: disable H2 console
+  
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false  # Don't log SQL in production
+    properties:
+      hibernate:
+        format_sql: false
+
+server:
+  error:
+    include-binding-errors: never  # Don't expose internal details
+
+# JWT - Must be set via environment variable
+jwt:
+  secret: ${JWT_SECRET}  # Required, no default
+
+# CORS - Must be set via environment variable
+cors:
+  allowed-origins: ${CORS_ORIGINS:*}
+
+# Logging
+logging:
+  level:
+    root: INFO
+    com.stockmanager: INFO
+```
+
+---
+
+### Docker Configuration
+
+#### Dockerfile (Multi-Stage Build)
+```dockerfile
+# ============================================
+# Stage 1: Build Frontend
+# ============================================
+FROM node:24.4.1-alpine AS frontend-build
+
+WORKDIR /frontend
+
+# Copy package files
+COPY frontend/package*.json ./
+
+# Install dependencies
+RUN npm ci --production=false
+
+# Copy frontend source
+COPY frontend/ ./
+
+# Build for production
+RUN npm run build
+
+# ============================================
+# Stage 2: Build Backend
+# ============================================
+FROM maven:3.9.6-eclipse-temurin-17 AS backend-build
+
+WORKDIR /backend
+
+# Copy Maven files for dependency caching
+COPY backend/pom.xml ./
+COPY backend/.mvn ./.mvn
+COPY backend/mvnw ./
+
+# Download dependencies (cached layer)
+RUN ./mvnw dependency:go-offline -B
+
+# Copy backend source
+COPY backend/src ./src
+
+# Build JAR (skip tests for faster builds)
+RUN ./mvnw clean package -DskipTests
+
+# ============================================
+# Stage 3: Production Runtime
+# ============================================
+FROM eclipse-temurin:17-jre-alpine
+
+WORKDIR /app
+
+# Install wget for health checks
+RUN apk add --no-cache wget
+
+# Copy backend JAR
+COPY --from=backend-build /backend/target/*.jar app.jar
+
+# Copy frontend dist
+COPY --from=frontend-build /frontend/dist /app/static
+
+# Set production profile
+ENV SPRING_PROFILES_ACTIVE=prod
+
+# Expose application port
+EXPOSE 8080
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1
+
+# Run application
+ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+```
+
+#### docker-compose.yml
+```yaml
+version: '3.8'
+
+services:
+  stock-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stock-manager
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=local
+      - JWT_SECRET=local-development-secret-key-min-256-bits
+      - CORS_ORIGINS=http://localhost:8080
+    volumes:
+      - stock-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  stock-data:
+    driver: local
+```
+
+---
+
+### CI/CD Pipeline (Google Cloud Build)
+
+#### cloudbuild.yaml
+```yaml
+steps:
+  # Step 1: Build Docker image with multi-stage build
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/stock-manager:latest'
+      - '.'
+    timeout: '1200s'
+
+  # Step 2: Push tagged image to Google Container Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA']
+
+  # Step 3: Push latest tag
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/stock-manager:latest']
+
+  # Step 4: Deploy to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'stock-manager'
+      - '--image=gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+      - '--add-cloudsql-instances=$_CLOUD_SQL_INSTANCE'
+      - '--set-secrets=JWT_SECRET=jwt-secret:latest,DB_PASSWORD=db-password:latest'
+      - '--set-env-vars=DATABASE_URL=$_DATABASE_URL,DB_USERNAME=postgres,CORS_ORIGINS=$_CORS_ORIGINS'
+      - '--memory=512Mi'
+      - '--cpu=1'
+      - '--max-instances=10'
+      - '--min-instances=0'
+      - '--port=8080'
+      - '--timeout=300s'
+      - '--quiet'
+
+substitutions:
+  _CLOUD_SQL_INSTANCE: 'PROJECT-ID:us-central1:stock-manager-db'
+  _DATABASE_URL: 'jdbc:postgresql:///stockdb?cloudSqlInstance=PROJECT-ID:us-central1:stock-manager-db&socketFactory=com.google.cloud.sql.postgres.SocketFactory'
+  _CORS_ORIGINS: 'https://stock-manager-xxxxx-uc.a.run.app'
+
+images:
+  - 'gcr.io/$PROJECT_ID/stock-manager:$COMMIT_SHA'
+  - 'gcr.io/$PROJECT_ID/stock-manager:latest'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'E2_HIGHCPU_8'
+
+timeout: '1800s'
+```
+
+---
+
+### Development Scripts
+
+#### run.sh (Unified Development Runner)
+```bash
+#!/bin/bash
+# Stock Manager Development Runner
+# Starts both backend and frontend with configurable Spring profile
+#
+# Usage: ./run.sh [profile]
+#   profile: local (default), prod, dev, or any custom Spring profile
+#
+# Examples:
+#   ./run.sh           # Uses local profile (H2 database)
+#   ./run.sh prod      # Uses production profile (PostgreSQL)
+#   ./run.sh dev       # Uses custom dev profile
+
+set -e
+
+# Get profile from first argument, default to 'local'
+PROFILE=${1:-local}
+
+# Colors for output
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+NC='\033[0m' # No Color
+
+echo "========================================"
+echo "  Stock Manager Development Startup"
+echo "  Profile: $PROFILE"
+echo "========================================"
+echo ""
+
+# Cleanup function
+cleanup() {
+    echo ""
+    echo -e "${YELLOW}Stopping services...${NC}"
+    kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true
+    exit 0
+}
+
+trap cleanup EXIT INT TERM
+
+# Verify directories exist
+if [ ! -d "backend" ]; then
+    echo -e "${RED}Error: backend directory not found${NC}"
+    exit 1
+fi
+
+if [ ! -d "frontend" ]; then
+    echo -e "${RED}Error: frontend directory not found${NC}"
+    exit 1
+fi
+
+# Build backend
+echo -e "${BLUE}Building backend...${NC}"
+cd backend
+./mvnw clean install -DskipTests
+if [ $? -ne 0 ]; then
+    echo -e "${RED}Backend build failed${NC}"
+    exit 1
+fi
+echo -e "${GREEN}✓ Backend build successful${NC}"
+echo ""
+
+# Start backend with specified profile
+echo -e "${BLUE}Starting backend (profile: $PROFILE)...${NC}"
+export SPRING_PROFILES_ACTIVE=$PROFILE
+./mvnw spring-boot:run > ../backend.log 2>&1 &
+BACKEND_PID=$!
+cd ..
+
+echo -e "${GREEN}✓ Backend starting on http://localhost:8080${NC}"
+echo "  Logs: backend.log"
+echo ""
+
+# Wait for backend health check
+echo "Waiting for backend to be ready..."
+for i in {1..60}; do
+    if curl -s http://localhost:8080/actuator/health > /dev/null 2>&1; then
+        echo -e "${GREEN}✓ Backend is ready!${NC}"
+        break
+    fi
+    if [ $i -eq 60 ]; then
+        echo -e "${RED}Backend failed to start. Check backend.log${NC}"
+        exit 1
+    fi
+    sleep 1
+done
+echo ""
+
+# Install frontend dependencies if needed
+if [ ! -d "frontend/node_modules" ]; then
+    echo -e "${BLUE}Installing frontend dependencies...${NC}"
+    cd frontend
+    npm install
+    cd ..
+    echo -e "${GREEN}✓ Dependencies installed${NC}"
+    echo ""
+fi
+
+# Build frontend
+echo -e "${BLUE}Building frontend...${NC}"
+cd frontend
+npm run build
+if [ $? -ne 0 ]; then
+    echo -e "${RED}Frontend build failed${NC}"
+    cd ..
+    kill $BACKEND_PID 2>/dev/null || true
+    exit 1
+fi
+echo -e "${GREEN}✓ Frontend build successful${NC}"
+echo ""
+
+# Start frontend dev server
+echo -e "${BLUE}Starting frontend dev server...${NC}"
+npm run start > ../frontend.log 2>&1 &
+FRONTEND_PID=$!
+cd ..
+
+echo -e "${GREEN}✓ Frontend starting on http://localhost:8081${NC}"
+echo "  Logs: frontend.log"
+echo ""
+
+# Display summary
+echo "========================================"
+echo -e "${GREEN}Application is running!${NC}"
+echo "========================================"
+echo ""
+echo "URLs:"
+echo "  Frontend:    http://localhost:8081"
+echo "  Backend API: http://localhost:8080/api"
+echo "  Health:      http://localhost:8080/actuator/health"
+if [ "$PROFILE" == "local" ]; then
+    echo "  H2 Console:  http://localhost:8080/h2-console"
+    echo "               JDBC URL: jdbc:h2:file:./data/stockdb"
+fi
+echo ""
+echo "Credentials:"
+echo "  Username: Testuser"
+echo "  Password: Testuser123"
+echo ""
+echo "Logs:"
+echo "  Backend:  tail -f backend.log"
+echo "  Frontend: tail -f frontend.log"
+echo ""
+echo -e "${YELLOW}Press Ctrl+C to stop all services${NC}"
+echo ""
+
+# Monitor processes
+while kill -0 $BACKEND_PID 2>/dev/null && kill -0 $FRONTEND_PID 2>/dev/null; do
+    sleep 2
+done
+
+echo ""
+echo -e "${RED}One or more services stopped unexpectedly${NC}"
+exit 1
+```
+
+---
+
+### Documentation Requirements
+
+Create comprehensive documentation in the following files:
+
+#### 1. README.md
+**Sections:**
+- Project overview with feature list
+- Quick Start guide (5 minutes to running app)
+- Prerequisites with exact versions
+- Complete project structure tree
+- Development workflow
+  - Backend development
+  - Frontend development
+  - Debugging techniques
+- Docker deployment
+  - Single container
+  - Docker Compose
+  - Troubleshooting
+- API endpoint documentation with request/response examples
+- Testing guide (backend unit tests, frontend manual tests)
+- GCP deployment instructions
+  - Option 1: Cloud Build (CI/CD)
+  - Option 2: Manual deployment
+  - Cloud SQL setup
+- Configuration reference
+- Troubleshooting common issues
+
+#### 2. ARCHITECTURE.md
+**Sections:**
+- Project summary and completion status
+- System architecture diagrams (ASCII art)
+  - Frontend layer
+  - Backend layer
+  - Database layer
+  - Deployment architecture
+- Authentication flow diagram
+- Validation flow diagram
+- Technology stack table
+- Component breakdown (detailed explanation of each layer)
+- Data flow for each operation (login, create, update, delete)
+- Security architecture
+- Deployment architecture (dev vs prod)
+- Performance considerations
+- Scalability approach
+- Future enhancements roadmap
+
+#### 3. CONFIGURATION.md
+**Sections:**
+- Spring profiles explanation (local vs prod)
+- Environment variables reference table
+- Secret management (Secret Manager setup)
+- Database configuration for both H2 and PostgreSQL
+- JWT configuration
+- CORS configuration
+- Configuration troubleshooting
+
+#### 4. GCP_DEPLOYMENT_REPORT.md
+**Sections:**
+- Deployment activities timeline
+- Technical challenges encountered
+- Solutions implemented
+- Configuration details
+- Cost estimation
+- Lessons learned
+- Future recommendations
+
+#### 5. CHECKLIST.md
+**Sections:**
+- Pre-deployment checklist
+- Code quality checks
+- Security verification
+- Performance checks
+- Documentation completeness
+- Post-deployment verification
+
+#### 6. PROJECT_FILES_DOCUMENTATION.md
+**Sections:**
+- Complete file inventory
+- Purpose of each file
+- Why each file is required
+- File organization rationale
+- Maintenance guidelines
+
+---
+
+### Testing Requirements
+
+#### Backend Unit Tests
+```java
+@SpringBootTest
+class AuthControllerTest {
+    // Test valid login returns JWT
+    // Test invalid credentials return 401
+    // Test missing fields return 400
+    // Test JWT token validation
+}
+
+@SpringBootTest
+class StockServiceTest {
+    // Test total price calculation
+    // Test total price mismatch rejection
+    // Test ownership validation
+    // Test CRUD operations
+}
+
+@SpringBootTest
+class JwtUtilTest {
+    // Test token generation
+    // Test token validation
+    // Test token expiration
+    // Test claim extraction
+}
+```
+
+#### Frontend Manual Testing Checklist
+```
+Login Page:
+[ ] Empty form shows validation errors
+[ ] Username with < 4 letters shows error
+[ ] Password with < 6 chars shows error
+[ ] Password without letter shows error
+[ ] Password without digit shows error
+[ ] Valid credentials redirect to welcome
+[ ] Invalid credentials show error
+[ ] Server error displays properly
+
+Welcome Page:
+[ ] Page loads user's stocks
+[ ] Add stock form validates input
+[ ] Quantity only accepts integers
+[ ] Buy price accepts decimals
+[ ] Total price calculates automatically
+[ ] Save button disabled until valid
+[ ] Save creates stocks successfully
+[ ] Edit stock updates correctly
+[ ] Delete confirmation works
+[ ] Delete removes stock
+[ ] Logout clears session
+[ ] Expired token redirects to login
+```
+
+---
+
+### Security Checklist
+
+#### Backend Security
+- [ ] BCrypt password hashing (never plain text)
+- [ ] JWT signed with HS384 algorithm
+- [ ] JWT secret from environment variable in production
+- [ ] CORS configured per environment
+- [ ] H2 console disabled in production
+- [ ] SQL injection prevention via JPA/Hibernate
+- [ ] Input validation on all endpoints
+- [ ] Error messages don't expose sensitive information
+- [ ] Secrets stored in Google Secret Manager
+- [ ] Database credentials from environment variables
+
+#### Frontend Security
+- [ ] XSS prevention via proper HTML escaping
+- [ ] CSRF protection via JWT (stateless)
+- [ ] Token stored in localStorage (cleared on logout)
+- [ ] HTTPS enforced in production
+- [ ] No sensitive data in client-side JavaScript
+- [ ] API calls include Authorization header
+- [ ] Expired token handling (redirect to login)
+
+#### Cloud Security
+- [ ] Secret Manager for JWT secret and DB password
+- [ ] IAM roles properly configured
+- [ ] Cloud SQL private IP (socket factory)
+- [ ] Cloud Run authentication configured
+- [ ] Container vulnerability scanning enabled
+- [ ] Audit logging enabled
+- [ ] Least privilege principle for service accounts
+
+---
+
+### Deployment Checklist
+
+#### Pre-Deployment
+- [ ] All tests passing (backend unit tests)
+- [ ] Documentation complete and reviewed
+- [ ] Environment variables documented
+- [ ] Secrets created in Secret Manager
+- [ ] Database schema ready
+- [ ] CORS origins configured for production domain
+- [ ] Error handling tested
+- [ ] Docker image builds successfully
+- [ ] Health check endpoint working
+
+#### GCP Setup
+- [ ] Google Cloud project created with billing
+- [ ] Required APIs enabled:
+  - [ ] Cloud Run API
+  - [ ] Cloud SQL Admin API
+  - [ ] Cloud Build API
+  - [ ] Secret Manager API
+  - [ ] Container Registry API
+- [ ] Cloud SQL PostgreSQL instance created
+  - [ ] Instance name: stock-manager-db
+  - [ ] Database created: stockdb
+  - [ ] User created with strong password
+- [ ] Secrets created:
+  - [ ] jwt-secret (strong random key, min 256 bits)
+  - [ ] db-password
+- [ ] IAM permissions configured:
+  - [ ] Cloud Build service account has Secret Manager access
+  - [ ] Cloud Run service account has Cloud SQL Client role
+- [ ] GitHub repository connected to Cloud Build
+- [ ] Build trigger configured (on push to main)
+
+#### Post-Deployment
+- [ ] Health check passing: /actuator/health
+- [ ] Login endpoint working
+- [ ] Stock CRUD operations functional
+- [ ] Frontend loads correctly
+- [ ] API endpoints respond correctly
+- [ ] Monitoring dashboard configured
+- [ ] Database backups scheduled
+- [ ] Custom domain configured (if applicable)
+- [ ] SSL certificate verified
+
+---
+
+### Success Criteria
+
+#### Functional Requirements
+✅ User can login with seed credentials  
+✅ JWT token issued, validated, and stored  
+✅ Protected routes require valid token  
+✅ User can create multiple stocks in one request  
+✅ User can read all their stocks  
+✅ User can update individual stocks  
+✅ User can delete stocks  
+✅ Server validates totalPrice calculation  
+✅ Client-side validation provides real-time feedback  
+✅ Logout clears session and redirects  
+
+#### Technical Requirements
+✅ Docker multi-stage build < 500MB  
+✅ CI/CD pipeline executes on GitHub push  
+✅ Application deploys to Cloud Run successfully  
+✅ Health checks pass continuously  
+✅ Database connects via Cloud SQL  
+✅ Secrets managed via Secret Manager  
+✅ CORS configured correctly  
+✅ H2 console disabled in production  
+
+#### Quality Requirements
+✅ Code follows Spring Boot best practices  
+✅ Frontend follows web standards (semantic HTML, accessible)  
+✅ All backend tests passing  
+✅ Documentation comprehensive and clear  
+✅ Security best practices implemented  
+✅ Error handling robust and user-friendly  
+✅ Performance acceptable (< 200ms API response)  
+
+---
+
+### Non-Functional Requirements
+
+#### Performance
+- Backend startup: < 60 seconds
+- API response time: < 200ms (95th percentile)
+- Frontend initial load: < 2 seconds
+- JavaScript bundle size: < 500KB (gzipped)
+- Docker image size: < 500MB
+
+#### Scalability
+- Cloud Run auto-scaling: 0 to 10 instances
+- Stateless design (no server sessions)
+- Database connection pooling (HikariCP)
+- Horizontal scaling supported
+
+#### Reliability
+- Health checks every 30 seconds
+- Graceful shutdown handling
+- Database connection retry logic
+- Error logging to Cloud Logging
+- Uptime target: 99.5%
+
+#### Usability
+- Responsive design (320px to 1920px)
+- Intuitive user interface
+- Clear error messages
+- Keyboard navigation support
+- Loading states for async operations
+
+#### Maintainability
+- Clear code organization
+- Comprehensive inline comments
+- Consistent naming conventions
+- Modular architecture
+- Version-controlled configuration
+
+---
+
+### File Structure Deliverables
+
+```
+StockManager/
+├── README.md                              # Complete documentation
+├── ARCHITECTURE.md                        # System architecture + project summary
+├── CONFIGURATION.md                       # Configuration reference
+├── GCP_DEPLOYMENT_REPORT.md              # Deployment documentation
+├── CHECKLIST.md                          # Pre/post-deployment checklist
+├── PROJECT_FILES_DOCUMENTATION.md        # File inventory and purposes
+├── CONSOLIDATION_SUMMARY.md              # File consolidation record
+├── StockManager.prompt                   # This prompt file
+│
+├── Dockerfile                            # Multi-stage Docker build
+├── docker-compose.yml                    # Local development orchestration
+├── cloudbuild.yaml                       # Google Cloud Build CI/CD
+├── .gitignore                            # Git exclusions
+├── .dockerignore                         # Docker build exclusions
+│
+├── run.sh                                # Enhanced development runner
+├── deploy.sh                             # Manual GCP deployment script
+│
+├── backend/                              # Spring Boot 3.2.11 (Java 17)
+│   ├── .gitignore
+│   ├── pom.xml                           # Maven dependencies
+│   ├── mvnw                              # Maven wrapper (Unix)
+│   ├── mvnw.cmd                          # Maven wrapper (Windows)
+│   ├── .mvn/wrapper/                     # Maven wrapper files
+│   │
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/stockmanager/
+│       │   │   ├── StockManagerApplication.java
+│       │   │   ├── config/
+│       │   │   │   ├── SecurityConfig.java
+│       │   │   │   └── DataInitializer.java
+│       │   │   ├── controller/
+│       │   │   │   ├── AuthController.java
+│       │   │   │   ├── StockController.java
+│       │   │   │   └── WebController.java
+│       │   │   ├── dto/
+│       │   │   │   ├── LoginRequest.java
+│       │   │   │   ├── LoginResponse.java
+│       │   │   │   ├── StockRequest.java
+│       │   │   │   └── StockResponse.java
+│       │   │   ├── entity/
+│       │   │   │   ├── UserInfo.java
+│       │   │   │   └── Stock.java
+│       │   │   ├── repository/
+│       │   │   │   ├── UserInfoRepository.java
+│       │   │   │   └── StockRepository.java
+│       │   │   ├── security/
+│       │   │   │   ├── JwtUtil.java
+│       │   │   │   └── JwtAuthenticationFilter.java
+│       │   │   └── service/
+│       │   │       ├── UserDetailsServiceImpl.java
+│       │   │       └── StockService.java
+│       │   │
+│       │   └── resources/
+│       │       ├── application.yml              # Base configuration
+│       │       ├── application-local.yml        # Local profile
+│       │       └── application-prod.yml         # Production profile
+│       │
+│       └── test/
+│           └── java/com/stockmanager/
+│               ├── controller/
+│               │   └── AuthControllerTest.java
+│               └── service/
+│                   └── StockServiceTest.java
+│
+└── frontend/                             # Webpack + Vanilla JavaScript
+    ├── .gitignore
+    ├── package.json                      # npm configuration
+    ├── package-lock.json                 # Dependency lock file
+    ├── webpack.config.js                 # Webpack bundler configuration
+    │
+    ├── dist/                             # Built files (generated)
+    │
+    └── src/
+        ├── login.html                    # Login page template
+        ├── welcome.html                  # Welcome page template
+        │
+        ├── js/
+        │   ├── login.js                  # Login page logic
+        │   └── welcome.js                # Stock management logic
+        │
+        └── css/
+            └── common.css                # Shared styles
+```
+
+---
+
+### Key Improvements in This Prompt
+
+1. **Comprehensive Authentication Flow:** Detailed JWT implementation with exact claims, validation rules, and error handling
+
+2. **Precise Validation Requirements:** Both client-side and server-side validation with exact rules and code examples
+
+3. **Detailed API Specifications:** Complete request/response examples with all status codes and error messages
+
+4. **Multi-Stage Docker Build:** Optimized Dockerfile with frontend build, backend build, and minimal runtime image
+
+5. **Configuration Profiles:** Proper Spring profile separation with inheritance and environment variable support
+
+6. **CI/CD Pipeline:** Complete Cloud Build configuration with secret injection and Cloud SQL integration
+
+7. **Enhanced Development Script:** Unified runner supporting multiple profiles with health checks
+
+8. **Production-Grade Security:** Secret Manager integration, BCrypt, JWT best practices, CORS configuration
+
+9. **Comprehensive Documentation:** Seven documentation files covering all aspects of the project
+
+10. **Testing Strategy:** Unit tests, manual testing checklists, validation scenarios
+
+11. **Cloud-Native Design:** Cloud Run deployment, Cloud SQL, Secret Manager, auto-scaling
+
+12. **Developer Experience:** One-command setup, clear error messages, comprehensive troubleshooting
+
+This prompt provides a complete blueprint for building a production-ready, enterprise-grade Stock Manager application with modern best practices and cloud deployment capabilities.
